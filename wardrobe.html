@@ -134,12 +134,17 @@
                                 <label class="vefari_field">Категория <select id="vefari_category"></select></label>
                             </div>
                             <div class="vefari_field">
+                                <label for="vefari_wish">Пожелание перу <span class="vefari_optional">необязательно</span></label>
+                                <input id="vefari_wish" type="text" maxlength="300" autocomplete="off" placeholder="наряд Древней Руси X века; добавь очки; не пиши про бантик на левой руке">
+                                <span class="vefari_hint">Подсказка обоим перьям на этот раз: эпоха, что добавить или убрать. С вещью не сохраняется.</span>
+                            </div>
+                            <div class="vefari_field">
                                 <div class="vefari_field_head">
                                     <label for="vefari_description">Описание для модели</label>
                                     <button id="vefari_describe" class="vefari_icon_button vefari_describe" type="button" title="Описать по картинке" aria-label="Описать по картинке" data-busy="false"><span data-icon="feather"></span></button>
                                 </div>
-                                <textarea id="vefari_description" rows="4" placeholder="Плотная шерсть цвета пепла, подбитая волчьим мехом, железная фибула у горла" required></textarea>
-                                <span class="vefari_hint">Описание уходит в чат и в макрос {{outfits}}; картинка — в генератор картинок после смены наряда, если в оружейной выбран режим с картинкой. Перо напишет описание по картинке для выбранной категории.</span>
+                                <textarea id="vefari_description" rows="4" placeholder="Плотная шерсть цвета пепла, подбитая волчьим мехом, железная фибула у горла"></textarea>
+                                <span class="vefari_hint">Описание (значок NB) уходит в чат и в макрос {{outfits}}; картинка — в генератор картинок после смены наряда, если в оружейной выбран режим с картинкой. Перо напишет описание по картинке для выбранной категории. Без описания вещь только для NovelAI: в чат и в Nano Banana она не попадёт.</span>
                             </div>
                             <div class="vefari_field">
                                 <div class="vefari_field_head">
@@ -147,7 +152,7 @@
                                     <button id="vefari_describe_tags" class="vefari_icon_button vefari_describe" type="button" title="Написать теги для NovelAI" aria-label="Написать теги для NovelAI" data-busy="false"><span data-icon="feather"></span></button>
                                 </div>
                                 <textarea id="vefari_tags" rows="3" spellcheck="false" autocapitalize="off" placeholder="russian clothes, 1.2::kokoshnik::, white shirt, puffy long sleeves, red pinafore dress, brown boots"></textarea>
-                                <span class="vefari_hint">Danbooru-теги для NovelAI. Уходят только в макрос {{outfit_tags}}, в чат не попадают; пусто — макрос возьмёт описание. Перо напишет теги по картинке и описанию.</span>
+                                <span class="vefari_hint">Danbooru-теги для NovelAI (значок NAI). Уходят только в макрос {{outfit_tags}}, в чат не попадают; пусто — макрос возьмёт описание. Перо напишет теги по картинке и описанию. Нужно описание, теги или и то и другое.</span>
                             </div>
                         </div>
                     </div>

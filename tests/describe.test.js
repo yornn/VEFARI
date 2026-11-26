@@ -80,6 +80,25 @@ test('tag mode reads the picture, the description, or both, with the tag prompt 
     assert.throws(() => describeMessages('clothes', null, { text: 'a coat' }), /Нет картинки/);
 });
 
+test('the owner\'s wish closes the prompt in both modes and is left out when empty', () => {
+    const wish = 'наряд Древней Руси X века;\n добавь очки';
+    const request = 'OWNER\'S REQUEST: follow it, even where it adds, removes or names details, and keep the output format above.\nнаряд Древней Руси X века; добавь очки';
+    const [description] = describeMessages('clothes', image, { wish });
+    assert.equal(description.content[1].text, `${OUTFIT_PROMPTS.clothes}\n\n${request}`);
+    const [tagged] = describeMessages('clothes', image, { mode: 'tags', text: 'red sarafan', wish });
+    assert.ok(tagged.content[1].text.endsWith(`DESCRIPTION: red sarafan\n\n${request}`));
+    const [textOnly] = describeMessages('hair', null, { mode: 'tags', text: 'crown braid', wish: 'не пиши про ленту' });
+    assert.ok(textOnly.content.endsWith('DESCRIPTION: crown braid\n\nOWNER\'S REQUEST: follow it, even where it adds, removes or names details, and keep the output format above.\nне пиши про ленту'));
+    assert.equal(describeMessages('hair', image, { wish: '   ' })[0].content[1].text, OUTFIT_PROMPTS.hair);
+});
+
+test('a wish passed to the request reaches the model', async () => {
+    const context = hostContext();
+    const describer = { source: 'profile', profileId: 'vision', customUrl: '', customModel: '' };
+    await requestDescription(context, describer, { category: 'clothes', image, wish: 'не пиши про бантик на левой руке' });
+    assert.match(context.calls.profile[0][1][0].content[1].text, /OWNER'S REQUEST[^\n]*\nне пиши про бантик на левой руке$/);
+});
+
 test('tag replies are cleaned to one tag line; weight groups at the end are not taken for a preamble', () => {
     assert.equal(parseTags('Here are the tags:\nrussian clothes, 1.2::kokoshnik::, red pinafore dress, flats, -2::high heels::'),
         'russian clothes, 1.2::kokoshnik::, red pinafore dress, flats, -2::high heels::');

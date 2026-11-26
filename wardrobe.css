@@ -216,6 +216,9 @@ textarea { min-height: 112px; max-height: 300px; resize: vertical; }
 .vefari_card_actions .vefari_icon_button { width: 26px; height: 26px; min-height: 0; padding: 4px; border-color: var(--vefari-iron-strong); background: #0f1214e6; color: var(--vefari-steel); }
 .vefari_card_actions .vefari_icon { width: 16px; height: 16px; }
 .vefari_card_actions [data-action="delete"]:hover:not(:disabled) { border-color: var(--vefari-blood); background: #2a1615; color: var(--vefari-blood-text); }
+/* NB / NAI: which generator the item is written for. Always visible, quiet, never the frost of "worn". */
+.vefari_card_marks { position: absolute; bottom: 6px; left: 6px; display: flex; gap: 3px; }
+.vefari_card_mark { min-width: 22px; padding: 1px 4px 2px; border: 1px solid var(--vefari-iron-strong); background: #0f1214e0; color: var(--vefari-steel); font: 600 10px/1.2 var(--vefari-caps); letter-spacing: 0.06em; text-align: center; }
 .vefari_card_title {
     display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; min-height: 2.3em; overflow: hidden;
     padding: 0 2px 1px; color: var(--vefari-snow); font: 400 15px/1.15 var(--vefari-display); overflow-wrap: anywhere;
@@ -311,8 +314,8 @@ textarea[aria-busy="true"] { border-style: dashed; color: var(--vefari-ash); }
     position: sticky; bottom: 0; z-index: 2; display: flex; align-items: center; gap: 8px;
     margin: 6px 0 calc(-1 * var(--vefari-pad)); padding: 12px 0 var(--vefari-pad);
     border-top: 1px solid var(--vefari-iron); background: #0f1214f2;
-    /* The fill reaches the gutters as a shadow, which never adds horizontal scroll. */
-    box-shadow: calc(-1 * var(--vefari-pad)) 0 0 #0f1214f2, var(--vefari-pad) 0 0 #0f1214f2;
+    /* The fill reaches the gutters and the strip below as a shadow, which never adds scroll. */
+    box-shadow: calc(-1 * var(--vefari-pad)) 0 0 #0f1214f2, var(--vefari-pad) 0 0 #0f1214f2, 0 var(--vefari-pad) 0 #0f1214f2;
 }
 #vefari_export_item { margin-left: auto; }
 #vefari_armory { transition: opacity 220ms var(--vefari-ease); }

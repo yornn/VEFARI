@@ -35,36 +35,46 @@ export function chatProfiles(context) {
 
 const imagePart = image => ({ type: 'image_url', image_url: { url: `data:${image.mimeType};base64,${image.base64}` } });
 const validImage = image => Boolean(image?.base64 && image?.mimeType);
+const oneLine = value => String(value ?? '').replace(/\s+/g, ' ').trim();
+
+/** The owner's one-off wish ("ancient Rus", "add glasses", "skip the bow") goes last, where it weighs most. */
+function withWish(text, wish) {
+    const request = oneLine(wish);
+    return request
+        ? `${text}\n\nOWNER'S REQUEST: follow it, even where it adds, removes or names details, and keep the output format above.\n${request}`
+        : text;
+}
 
 /**
  * Tags come from the picture, the item's description, or both. With both, the description
  * supplies what a picture may not show (era, materials, hidden footwear); the picture decides the look.
  */
-function tagMessages(category, image, text) {
+function tagMessages(category, image, text, wish) {
     const prompt = TAG_PROMPTS[category];
     if (!prompt) throw new Error('Неизвестная категория вещи.');
     if (image && !validImage(image)) throw new Error('Нет картинки для тегов.');
-    const description = String(text ?? '').replace(/\s+/g, ' ').trim();
+    const description = oneLine(text);
     if (!image && !description) throw new Error('Нет ни картинки, ни описания для тегов.');
     const subject = SUBJECTS[category];
     if (!image) {
-        return [{ role: 'user', content: `${prompt}\n\nThere is no picture: tag the ${subject.name} from its description.\nDESCRIPTION: ${description}` }];
+        const content = `${prompt}\n\nThere is no picture: tag the ${subject.name} from its description.\nDESCRIPTION: ${description}`;
+        return [{ role: 'user', content: withWish(content, wish) }];
     }
     const source = description
         ? `\n\nThe owner's description of this ${subject.name} adds what the picture may not show, such as ${subject.adds}; `
             + `where they disagree, tag what the picture shows.\nDESCRIPTION: ${description}`
         : '';
-    return [{ role: 'user', content: [imagePart(image), { type: 'text', text: `${prompt}${source}` }] }];
+    return [{ role: 'user', content: [imagePart(image), { type: 'text', text: withWish(`${prompt}${source}`, wish) }] }];
 }
 
 /** One user turn, picture first: the most portable shape across vision APIs and SillyTavern's converters. */
-export function describeMessages(category, image, { mode = 'description', text = '' } = {}) {
+export function describeMessages(category, image, { mode = 'description', text = '', wish = '' } = {}) {
     if (!FEATHER_MODES.includes(mode)) throw new Error('Неизвестный режим пера.');
-    if (mode === 'tags') return tagMessages(category, image, text);
+    if (mode === 'tags') return tagMessages(category, image, text, wish);
     const prompt = OUTFIT_PROMPTS[category];
     if (!prompt) throw new Error('Неизвестная категория вещи.');
     if (!validImage(image)) throw new Error('Нет картинки для описания.');
-    return [{ role: 'user', content: [imagePart(image), { type: 'text', text: prompt }] }];
+    return [{ role: 'user', content: [imagePart(image), { type: 'text', text: withWish(prompt, wish) }] }];
 }
 
 /** One clean line of description, or null when the model found nothing of the category. */
@@ -143,12 +153,13 @@ async function send(request, signal) {
 /**
  * Resolves to the description (or, in tag mode, the tag line), or null when there is nothing of the category.
  * Tag mode reads the picture, the description `text`, or both; the description mode needs a picture.
+ * `wish` is the owner's one-off request to the feather, appended to either prompt.
  * `key` is used only for the custom source and only as the caller read it for this endpoint.
  */
 export async function requestDescription(context, describer, {
-    category, image = null, text = '', mode = 'description', key = '', signal = null,
+    category, image = null, text = '', wish = '', mode = 'description', key = '', signal = null,
 }) {
-    const messages = describeMessages(category, image, { mode, text });
+    const messages = describeMessages(category, image, { mode, text, wish });
     let result;
     if (describer.source === 'custom') {
         if (!describer.customUrl) throw new Error('Укажите адрес API в настройках, блок «Описание по картинке».');

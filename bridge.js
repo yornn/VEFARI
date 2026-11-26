@@ -91,13 +91,16 @@ export function createOutfitMemory(limit = PROMPT_MEMORY_LIMIT) {
     };
 }
 
-/** Sides follow the generator's face gating; each side's send mode allows pictures; the image budget is shared, Char first. */
+/**
+ * Sides follow the generator's face gating; each side's send mode allows pictures; the image budget is shared, Char first.
+ * Items with image tags only are for NovelAI: without a description they send neither text nor picture here.
+ */
 export function planOutfits({ snapshot, promptText, generator, settings, targets = TARGETS }) {
     const sides = [];
     if (!snapshot) return { sides };
     let budget = generator.sendRefs ? settings.maxImageRefs : 0;
     for (const target of TARGETS.filter(entry => targets.includes(entry))) {
-        const items = snapshot[target]?.items || [];
+        const items = (snapshot[target]?.items || []).filter(item => item.description);
         if (!items.length) continue;
         if (!generator.always[target] && !nameMatches(generator.names[target], promptText)) continue;
         const imageItems = [];

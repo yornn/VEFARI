@@ -69,6 +69,20 @@ test('tag lines have the same people and shape, with tags in place of descriptio
     assert.equal(composeTags(null), '');
 });
 
+test('a tags-only item stays out of the chat line and appears only among the tags', () => {
+    const items = [
+        { ...garment('sarafan'), description: '', tags: 'russian clothes, 1.2::kokoshnik::, flats' },
+        { ...garment('braid', 'hair'), description: 'waist-length ash-blonde braid' },
+    ];
+    let state = inventory(...items);
+    state = wear(wear(state, 'sarafan'), 'braid');
+    assert.equal(composePrompt(snapshot(state)), 'hairstyle Alice: waist-length ash-blonde braid');
+    assert.equal(composeTags(snapshot(state)), 'clothes Alice: russian clothes, 1.2::kokoshnik::, flats; hairstyle: waist-length ash-blonde braid');
+    state = reduceWardrobe(state, { type: 'remove-category', ...owner, category: 'hair' });
+    assert.equal(composePrompt(snapshot(state)), '');
+    assert.equal(snapshot(state).bot.description, '');
+});
+
 test('a hairstyle alone carries the name itself', () => {
     const state = wear(inventory(garment('braid', 'hair')), 'braid');
     assert.equal(composePrompt(snapshot(state)), 'hairstyle Alice: braid description');

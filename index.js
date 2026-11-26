@@ -274,6 +274,7 @@ async function describeOutfit(mode) {
             category,
             image,
             text,
+            wish: field('wish').value,
             mode,
             key: describer.source === 'custom' ? keys.read(describer.customUrl) : '',
             signal: abort.signal,
@@ -496,9 +497,8 @@ function importItem(file, { description, tags }) {
     dirty = true;
     showEditor(false);
     field('name').focus();
-    status(tags
-        ? 'Описание и теги вшиты в картинку. Выберите категорию и сохраните вещь.'
-        : 'Описание вшито в картинку. Выберите категорию и сохраните вещь.');
+    const embedded = description && tags ? 'Описание и теги вшиты' : description ? 'Описание вшито' : 'Теги вшиты';
+    status(`${embedded} в картинку. Выберите категорию и сохраните вещь.`);
 }
 
 async function handleImport(file) {
@@ -506,14 +506,15 @@ async function handleImport(file) {
     if (!file.size) throw new Error('Изображение пустое.');
     if (file.size > MAX_IMAGE_BYTES) throw new Error('Изображение должно быть не больше 10 МБ.');
     const outfit = extractOutfit(new Uint8Array(await file.arrayBuffer()));
-    if (!outfit) throw new Error('В этой картинке нет вшитого описания наряда.');
+    if (!outfit) throw new Error('В этой картинке нет вшитого описания или тегов наряда.');
     importItem(file, outfit);
 }
 
 async function exportItem() {
     const name = field('name').value.trim();
     const description = field('description').value.trim();
-    if (!description) throw new Error('Заполните поле «Описание».');
+    const tags = field('tags').value.trim();
+    if (!description && !tags) throw new Error('Заполните описание или теги для картинок.');
     let bytes;
     if (pendingImport) {
         bytes = new Uint8Array(await pendingImport.arrayBuffer());
@@ -522,10 +523,10 @@ async function exportItem() {
         if (!item?.imagePath) throw new Error('Экспорт доступен для вещи с сохранённой картинкой.');
         bytes = base64Bytes((await loadReference(item.imagePath)).base64);
     }
-    const tags = field('tags').value.trim();
     const png = embedOutfitText(bytes, description, tags);
     downloadBlob(new Blob([png], { type: 'image/png' }), `${safeFilename(name)}.png`);
-    status(`Наряд «${name || 'без названия'}» экспортирован: ${tags ? 'описание и теги вшиты' : 'описание вшито'} в PNG.`);
+    const embedded = description && tags ? 'описание и теги вшиты' : description ? 'описание вшито' : 'теги вшиты';
+    status(`Наряд «${name || 'без названия'}» экспортирован: ${embedded} в PNG.`);
 }
 
 async function exportAll() {
@@ -791,8 +792,14 @@ async function init() {
         showSettings(false);
     });
     field('close').addEventListener('click', () => { void wardrobeWindow.close().catch(error => status(error.message, true)); });
-    field('form').addEventListener('input', () => { dirty = true; });
-    field('form').addEventListener('change', () => { dirty = true; });
+    // The feather's wish is a one-off note, not part of the item: typing it leaves nothing to save.
+    const marksDraft = event => { if (event.target !== field('wish')) dirty = true; };
+    field('form').addEventListener('input', marksDraft);
+    field('form').addEventListener('change', marksDraft);
+    field('wish').addEventListener('keydown', event => {
+        // Enter in the one-line wish must not submit the item.
+        if (event.key === 'Enter') event.preventDefault();
+    });
     field('form').addEventListener('submit', event => {
         event.preventDefault();
         void runAction(handleSave);

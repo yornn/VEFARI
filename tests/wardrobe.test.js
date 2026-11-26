@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { CATEGORIES, createState, normalizeEndpoint, reduceWardrobe, selectWardrobe, selectCollection } from '../wardrobe.js';
+import { CATEGORIES, createState, describeItems, normalizeEndpoint, reduceWardrobe, selectWardrobe, selectCollection } from '../wardrobe.js';
 import { createId } from '../ids.js';
 import { freezeDeep, garment, inventory, owner, wear } from './fixtures.js';
 
@@ -207,4 +207,14 @@ test('injection depth is a whole number of chat messages from 0 to 100', () => {
         assert.throws(() => reduceWardrobe(state, { type: 'set-inject-depth', depth }), /от 0 до 100/);
     }
     assert.equal(state.injectDepth, 4);
+});
+
+test('an item needs a description, image tags or both; tags alone make it a NovelAI-only item', () => {
+    const tagsOnly = inventory({ ...garment('sarafan'), description: '  ', tags: ' russian clothes, flats ' });
+    assert.equal(tagsOnly.items[0].description, '');
+    assert.equal(tagsOnly.items[0].tags, 'russian clothes, flats');
+    assert.equal(inventory({ ...garment('cloak'), description: undefined, tags: 'medieval' }).items[0].description, '');
+    assert.throws(() => inventory({ ...garment('empty'), description: ' ', tags: '\n' }), /описание или теги/);
+    assert.throws(() => inventory({ ...garment('empty'), description: 42 }), /Описание/);
+    assert.equal(describeItems(tagsOnly.items), '');
 });

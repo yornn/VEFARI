@@ -58,6 +58,15 @@ test('image tags travel in their own chunk; a description-only reader still gets
     assert.deepEqual([...retagged.subarray(retagged.length - (PNG.length - 33))], [...PNG.subarray(33)]);
 });
 
+test('a tags-only outfit embeds only its tags and never borrows a generic Description', () => {
+    const png = embedOutfitText(PNG, '  ', 'medieval, 1.2::hooded cloak::, ankle boots');
+    assert.deepEqual(extractOutfit(png), { description: '', tags: 'medieval, 1.2::hooded cloak::, ankle boots' });
+    assert.equal(extractOutfitText(png), null);
+    const generic = new Uint8Array([...PNG.subarray(0, 33), ...itxt('Description', 'Someone else’s caption'), ...PNG.subarray(33)]);
+    assert.deepEqual(extractOutfit(embedOutfitText(generic, '', 'medieval')), { description: '', tags: 'medieval' });
+    assert.throws(() => embedOutfitText(PNG, ' ', ' '), /Пустой/);
+});
+
 test('pictures without embedded text return null, corrupt ones are not fatal', () => {
     assert.equal(extractOutfit(PNG), null);
     assert.equal(extractOutfitText(PNG), null);

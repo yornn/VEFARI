@@ -66,6 +66,16 @@ export function createChip(value, label, { pressed }) {
     return chip;
 }
 
+// Which generator an item is ready for: a description reaches the chat and Nano Banana, tags reach NovelAI.
+const GENERATOR_MARKS = Object.freeze([
+    { key: 'description', label: 'NB', spoken: 'описание', title: 'Есть описание: уходит в чат, {{outfits}} и Nano Banana' },
+    { key: 'tags', label: 'NAI', spoken: 'теги NovelAI', title: 'Есть теги для NovelAI: уходят в {{outfit_tags}}' },
+]);
+
+function generatorMarks(item) {
+    return GENERATOR_MARKS.filter(mark => typeof item[mark.key] === 'string' && item[mark.key].trim());
+}
+
 export function createCard(item, { worn }) {
     const card = element('article', 'vefari_card');
     card.dataset.action = 'toggle';
@@ -74,7 +84,9 @@ export function createCard(item, { worn }) {
     card.tabIndex = 0;
     card.setAttribute('role', 'button');
     card.setAttribute('aria-pressed', String(worn));
-    card.setAttribute('aria-label', worn ? `${item.name} — сейчас надето. Снять` : `Надеть: ${item.name}`);
+    const marks = generatorMarks(item);
+    const spoken = marks.length ? ` (${marks.map(mark => mark.spoken).join(', ')})` : '';
+    card.setAttribute('aria-label', worn ? `${item.name}${spoken} — сейчас надето. Снять` : `Надеть: ${item.name}${spoken}`);
     const media = element('div', 'vefari_card_media');
     const url = imageUrl(item.imagePath);
     if (url) {
@@ -90,6 +102,17 @@ export function createCard(item, { worn }) {
     const actions = element('div', 'vefari_card_actions');
     actions.append(iconButton('edit', item, 'Изменить', 'edit'), iconButton('delete', item, 'Удалить', 'delete'));
     media.append(actions);
+    if (marks.length) {
+        const badges = element('span', 'vefari_card_marks');
+        badges.setAttribute('aria-hidden', 'true');
+        for (const mark of marks) {
+            const badge = element('span', 'vefari_card_mark', mark.label);
+            badge.dataset.mark = mark.label.toLowerCase();
+            badge.title = mark.title;
+            badges.append(badge);
+        }
+        media.append(badges);
+    }
     const title = element('strong', 'vefari_card_title', item.name);
     title.title = item.name;
     card.append(media, title);

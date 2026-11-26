@@ -419,18 +419,42 @@
             check(context.extensionSettings.vefari.items.find(item => item.id === boots.id).description === 'Black leather boots', 'A generated description is only a draft until the item is saved');
 
             // Image tags: an optional field with its own feather, saved with the item, never in the chat.
+            const cardMarks = id => [...field('items').querySelectorAll(`.vefari_card[data-id="${id}"] .vefari_card_mark`)].map(mark => mark.textContent).join();
+            check(cardMarks(boots.id) === 'NB' && field('items').querySelector(`.vefari_card[data-id="${boots.id}"]`).getAttribute('aria-label').includes('(описание)'), 'A card with a description only shows the NB mark');
             field('add').click();
             check(field('tags') && !field('tags').required && field('describe_tags').getAttribute('aria-label') === 'Написать теги для NovelAI', 'Editor has an optional tags field with its own feather');
             const callsBefore = modelCalls.length;
             field('describe_tags').click();
             check(field('status').dataset.error === 'true' && field('status').textContent.includes('картинку или описание') && modelCalls.length === callsBefore, 'The tags feather without a picture or description sends nothing');
             input('description', 'madder-red wool sarafan over a linen shift');
+            input('wish', 'наряд Древней Руси X века, добавь кокошник');
             modelReply = { content: 'russian clothes, 1.2::kokoshnik::, red pinafore dress, flats' };
             field('describe_tags').click();
             await wait(() => field('describe_tags').dataset.busy === 'false' && field('status').textContent.includes('Теги готовы'));
-            const textTagCall = modelCalls.at(-1);
-            check(typeof textTagCall.messages[0].content === 'string' && textTagCall.messages[0].content.includes('Danbooru tags') && textTagCall.messages[0].content.endsWith('DESCRIPTION: madder-red wool sarafan over a linen shift'), 'Without a picture the tags feather writes from the description');
+            const textTagCall = modelCalls.at(-1).messages[0].content;
+            check(typeof textTagCall === 'string' && textTagCall.includes('Danbooru tags') && textTagCall.includes('There is no picture') && textTagCall.includes('DESCRIPTION: madder-red wool sarafan over a linen shift'), 'Without a picture the tags feather writes from the description');
+            check(textTagCall.endsWith("OWNER'S REQUEST: follow it, even where it adds, removes or names details, and keep the output format above.\nнаряд Древней Руси X века, добавь кокошник"), 'The wish for the feather closes the request');
             check(field('tags').value === 'russian clothes, 1.2::kokoshnik::, red pinafore dress, flats' && field('description').value === 'madder-red wool sarafan over a linen shift', 'Tags fill their own field and leave the description alone');
+            // An item with tags only is for NovelAI alone.
+            input('name', 'Сарафан для NAI');
+            input('description', '');
+            await save();
+            const sarafan = context.extensionSettings.vefari.items.find(item => item.name === 'Сарафан для NAI');
+            check(sarafan.description === '' && sarafan.tags.startsWith('russian clothes') && !('wish' in sarafan) && !JSON.stringify(sarafan).includes('Древней'), 'An item can be saved with tags only; the wish is not stored');
+            check(cardMarks(sarafan.id) === 'NAI' && field('items').querySelector(`.vefari_card[data-id="${sarafan.id}"]`).getAttribute('aria-label').includes('(теги NovelAI)'), 'A card with tags only shows the NAI mark');
+            await click('equip', sarafan.id);
+            check(!prompt().includes('Alice') && !prompt().includes('kokoshnik'), 'A worn tags-only item stays out of the chat line');
+            field('settings_toggle').click();
+            check(field('prompt_tags').textContent.startsWith('clothes Alice: russian clothes, 1.2::kokoshnik::, red pinafore dress, flats'), 'A worn tags-only item is in the {{outfit_tags}} lines');
+            field('back').click();
+            await click('equip', boots.id);
+            await click('delete', sarafan.id);
+            field('add').click();
+            check(field('wish').value === '' && field('tags').value === '', 'A new editor starts with an empty wish');
+            input('name', 'Пустая вещь');
+            field('form').requestSubmit();
+            await idle();
+            check(field('status').dataset.error === 'true' && field('status').textContent.includes('описание или теги'), 'An item without a description and tags is refused');
             field('cancel').click();
             await click('edit', boots.id);
             check(field('tags').value === '', 'An item without tags opens with an empty tags field');
@@ -451,6 +475,7 @@
             await save();
             const taggedBoots = context.extensionSettings.vefari.items.find(item => item.id === boots.id);
             check(taggedBoots.tags === 'medieval, black boots, 1.2::knee boots::, leather boots, buckle' && taggedBoots.description === 'Black leather boots', 'Tags are saved with the item next to its description');
+            check(cardMarks(boots.id) === 'NB,NAI', 'A card with a description and tags shows both NB and NAI');
             check(prompt().startsWith('clothes Alice: Black leather boots\n') && !prompt().includes('knee boots'), 'The chat line keeps the description and never shows tags');
             field('settings_toggle').click();
             check(field('prompt_tags').textContent.startsWith('clothes Alice: medieval, black boots, 1.2::knee boots::, leather boots, buckle\n') && field('prompt_tags').textContent.endsWith('clothes Player: A green wool coat'), 'Settings preview the {{outfit_tags}} lines: tags where set, the description elsewhere');
@@ -494,11 +519,14 @@
             await click('edit', boots.id);
             check(!field('image_actions').hidden && field('armory').inert && field('controls').dataset.view === 'editor', 'Editing an item with a picture offers replace/remove and locks the armory');
             const kept = field('description').value;
+            const keptTags = field('tags').value;
             input('description', '   ');
+            input('tags', ' ');
             field('form').requestSubmit();
             await idle();
             check(field('status').dataset.error === 'true' && field('armory').inert && !field('editor_panel').hidden, 'A failed save keeps the editor open and the armory locked');
             input('description', kept);
+            input('tags', keptTags);
             check(!field('form').querySelector('[name="vefari_send_mode"]') && !field('form').textContent.includes('Что отправлять в генератор'), 'The editor no longer asks what to send to the generator');
             await save();
             field('tab_bot').click();

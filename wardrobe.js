@@ -1,7 +1,7 @@
 // VEFARI domain model. No browser, storage or SillyTavern dependencies.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-export const VERSION = '0.10.0';
+export const VERSION = '0.11.0';
 export const SCHEMA_VERSION = 4;
 // Everything a participant wears is one description; the hairstyle is the other.
 export const CATEGORIES = Object.freeze({
@@ -114,16 +114,20 @@ export function validateItem(input) {
     if (!input || typeof input !== 'object' || Array.isArray(input)) throw new Error('Некорректная запись вещи.');
     const id = requiredText(input.id, 'Идентификатор');
     const name = requiredText(input.name, 'Название');
-    const description = requiredText(input.description, 'Описание');
-    if (!Object.hasOwn(CATEGORIES, input.category)) throw new Error('Неизвестная категория вещи.');
-    if (input.imagePath != null && typeof input.imagePath !== 'string') throw new Error('Некорректный путь картинки.');
+    if (input.description != null && typeof input.description !== 'string') throw new Error('Некорректное поле «Описание».');
     // Image tags arrived without a schema bump: absent means none, and the description stands in.
     if (input.tags != null && typeof input.tags !== 'string') throw new Error('Некорректное поле «Теги для картинок».');
+    const description = (input.description ?? '').trim();
+    const tags = (input.tags ?? '').trim();
+    // An item with tags only is for NovelAI alone: it stays out of the chat, {{outfits}} and the Gemini bridge.
+    if (!description && !tags) throw new Error('Заполните описание или теги для картинок.');
+    if (!Object.hasOwn(CATEGORIES, input.category)) throw new Error('Неизвестная категория вещи.');
+    if (input.imagePath != null && typeof input.imagePath !== 'string') throw new Error('Некорректный путь картинки.');
     if (!Array.isArray(input.audiences) || !input.audiences.length
         || input.audiences.some(target => !TARGETS.includes(target))) throw new Error('Выберите коллекцию User или Char.');
     const audiences = TARGETS.filter(target => input.audiences.includes(target));
     // The per-item send flag of 0.7 and earlier is gone: the owner's send mode decides.
-    return { id, name, description, tags: (input.tags ?? '').trim(), category: input.category, imagePath: input.imagePath || '', audiences };
+    return { id, name, description, tags, category: input.category, imagePath: input.imagePath || '', audiences };
 }
 
 function assignmentFor(state, characterKey, target) {
@@ -236,5 +240,5 @@ export function selectCollection(state, target) {
 }
 
 export function describeItems(items) {
-    return items.map(item => `${CATEGORIES[item.category]}: ${item.description}`).join('\n');
+    return items.filter(item => item.description).map(item => `${CATEGORIES[item.category]}: ${item.description}`).join('\n');
 }

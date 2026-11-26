@@ -71,8 +71,10 @@ export const TAG_PROMPTS = Object.freeze({
 
 RULES
 - 10–25 tags. Use fewer for a simple outfit; never pad. Give each tag a distinct purpose.
-- The first tag is the era or culture of the outfit: russian clothes, medieval, victorian, japanese clothes, chinese clothes, fantasy, modern.
+- The first tag is the era or culture of the outfit: russian clothes, medieval, victorian, japanese clothes, chinese clothes, fantasy. For contemporary clothes, skip the era tag.
 - Name garments the way Danbooru does: pinafore dress, puffy long sleeves, kokoshnik, hooded cloak, fur-trimmed coat, corset.
+- Avoid tags with another meaning on Danbooru: cuffs (restraints) → wrist cuffs; bare lace-up → cross-laced clothes or lace-up boots; bare trim → gold trim, fur trim.
+- Do not add a general tag next to its specific one: black belt, not belt + black belt.
 - Put the color before the item: red ribbon, white shirt, green dress.
 - Add a material only where it clearly shows: silk, fur, lace, velvet, leather.
 - Always tag footwear explicitly: flats, boots, ankle boots, sandals, barefoot. If the feet are hidden, choose the plain footwear of the outfit's era.
@@ -85,8 +87,9 @@ If there is no clothing to tag, output exactly: NO_OUTFIT
 
 EXAMPLES — format and density only; do not reuse their garments or colors.
 russian clothes, 1.2::kokoshnik::, white shirt, puffy long sleeves, red pinafore dress, long dress, floral embroidery, gold trim, red sash, beaded necklace, brown boots, -2::high heels::
-medieval, green dress, long sleeves, brown leather belt, belt pouch, 1.2::hooded cloak::, grey cloak, fur trim, brooch, ankle boots
-victorian, black dress, long dress, 1.2::high collar::, lace trim, long sleeves, frilled sleeves, white gloves, brooch, black boots`,
+medieval, green dress, long sleeves, brown belt, belt pouch, 1.2::hooded cloak::, grey cloak, fur trim, brooch, ankle boots
+victorian, black dress, long dress, 1.2::high collar::, lace trim, long sleeves, frilled sleeves, white gloves, brooch, black boots
+white shirt, collared shirt, sleeves rolled up, 1.2::leather jacket::, black jacket, open jacket, jeans, black belt, wristwatch, sneakers`,
 
     hair: `Tag one hairstyle for the NovelAI image generator, so the same hairstyle can be drawn on its owner in any scene. Write one English line of comma-separated Danbooru tags. Tag only the hair: length, color, texture, how it is cut and styled, and ornaments worn in the hair. Exclude clothing, hats and other headwear, the face, eyes and skin, expression, pose, camera, lighting and background. Omit uncertain details: if part of the hair is hidden, do not guess its length.
 
@@ -94,14 +97,15 @@ RULES
 - 3–10 tags; never pad. Give each tag a distinct purpose.
 - Length and color first, the way Danbooru names them: very long hair, long hair, medium hair, short hair; blonde hair, brown hair, black hair, red hair, white hair, grey hair.
 - Then the style: single braid, twin braids, crown braid, braided bun, ponytail, hair bun, sidelocks, blunt bangs, parted bangs, wavy hair, straight hair.
-- Put the color before an ornament: red hair ribbon, gold hairpin.
+- Tag a hair ornament and its color separately, the way Danbooru does: hair ribbon, red ribbon.
+- Leave out how the hair lies in one pose or moment (hair over shoulder, floating hair): these tags go into every picture.
 - Weight the most recognizable feature with NovelAI numeric emphasis, one tag at most: 1.2::crown braid::.
 - Return only the tag line: no quotes, markdown, explanations or line breaks.
 
 If there is no hair to tag, output exactly: NO_OUTFIT
 
 EXAMPLES — format and density only; do not reuse their colors or styles.
-very long hair, blonde hair, 1.2::single braid::, hair over shoulder, sidelocks, red hair ribbon
+very long hair, blonde hair, 1.2::single braid::, sidelocks, hair ribbon, red ribbon
 short hair, black hair, blunt bangs, straight hair
-long hair, red hair, wavy hair, 1.2::crown braid::, gold hairpin`,
+long hair, red hair, wavy hair, 1.2::crown braid::, hair stick`,
 });

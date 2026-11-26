@@ -184,3 +184,14 @@ test('formatReport speaks Russian plurals', () => {
     assert.equal(formatReport({ sides: [], changed: false }), 'ничего: наряды не менялись, промпт уже с ними');
     assert.equal(formatReport({ sides: [], changed: true }), 'ничего: тех, кто переоделся, нет в кадре');
 });
+
+test('an item with image tags only is for NovelAI: the Gemini bridge sends neither its text nor its picture', () => {
+    const tagged = item('sarafan', 'clothes', { description: '', tags: 'russian clothes, 1.2::kokoshnik::, flats' });
+    const worn = snapshot([tagged, item('braid', 'hair')]);
+    const [side] = plan({ snapshot: worn }).sides;
+    assert.deepEqual(ids(side.items), ['braid']);
+    assert.deepEqual(ids(side.imageItems), ['braid']);
+    assert.equal(outfitSignatures(worn).bot, 'hairstyle Маша: braid desc');
+    assert.deepEqual(plan({ snapshot: snapshot([tagged]) }).sides, []);
+    assert.equal(outfitSignatures(snapshot([tagged])).bot, '');
+});
