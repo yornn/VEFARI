@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createZip, crc32, embedOutfitText, extractOutfitText, safeFilename } from '../transfer.js';
+import { createZip, crc32, embedOutfitText, extractOutfit, extractOutfitText, safeFilename } from '../transfer.js';
 
 // Well-known 1x1 PNG; the module never re-encodes pixels, only inserts a text chunk.
 const PNG = new Uint8Array(Buffer.from(
@@ -42,7 +42,24 @@ test('the newest embedded description wins when a PNG is exported twice', () => 
     assert.equal(extractOutfitText(embedOutfitText(once, 'Новая версия')), 'Новая версия');
 });
 
+test('image tags travel in their own chunk; a description-only reader still gets the description', () => {
+    const tags = 'russian clothes, 1.2::kokoshnik::, red pinafore dress, flats';
+    const png = embedOutfitText(PNG, 'Сарафан цвета марены', ` ${tags} `);
+    assert.deepEqual(extractOutfit(png), { description: 'Сарафан цвета марены', tags });
+    assert.equal(extractOutfitText(png), 'Сарафан цвета марены');
+    assert.deepEqual(extractOutfit(embedOutfitText(PNG, 'Без тегов')), { description: 'Без тегов', tags: '' });
+    // A re-export replaces both chunks: no stale tags, no second description.
+    const again = embedOutfitText(png, 'Новая версия');
+    assert.deepEqual(extractOutfit(again), { description: 'Новая версия', tags: '' });
+    assert.equal(again.length, embedOutfitText(PNG, 'Новая версия').length);
+    const retagged = embedOutfitText(png, 'Сарафан цвета марены', 'russian clothes, flats');
+    assert.deepEqual(extractOutfit(retagged), { description: 'Сарафан цвета марены', tags: 'russian clothes, flats' });
+    // The picture itself is untouched: the bytes after VEFARI's chunks are the original ones.
+    assert.deepEqual([...retagged.subarray(retagged.length - (PNG.length - 33))], [...PNG.subarray(33)]);
+});
+
 test('pictures without embedded text return null, corrupt ones are not fatal', () => {
+    assert.equal(extractOutfit(PNG), null);
     assert.equal(extractOutfitText(PNG), null);
     assert.equal(extractOutfitText(PNG.subarray(0, PNG.length - 10)), null);
 });
@@ -52,6 +69,9 @@ test('a generic Description chunk is accepted when VEFARI keyword is absent', ()
     assert.equal(extractOutfitText(withDescription), 'A wool coat');
     const both = new Uint8Array([...PNG.subarray(0, 33), ...itxt('Description', 'Generic'), ...embedOutfitText(PNG, 'VEFARI').subarray(33)]);
     assert.equal(extractOutfitText(both), 'VEFARI');
+    // Someone else's chunk is not VEFARI's to drop.
+    assert.equal(extractOutfitText(embedOutfitText(withDescription, 'Ours')), 'Ours');
+    assert.ok(new TextDecoder().decode(embedOutfitText(withDescription, 'Ours')).includes('A wool coat'));
 });
 
 test('non-PNG files and empty texts are rejected', () => {

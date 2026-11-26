@@ -2,9 +2,16 @@
 // or the user's own OpenAI-compatible endpoint. Both routes go through the SillyTavern server,
 // so there is no CORS trouble and no request leaves the browser for a third-party host directly.
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { OUTFIT_PROMPTS } from './outfit-prompts.js';
+import { OUTFIT_PROMPTS, TAG_PROMPTS } from './outfit-prompts.js';
 
 export const NO_OUTFIT = 'NO_OUTFIT';
+// What the feather writes: the description the chat reads, or Danbooru tags for NovelAI.
+export const FEATHER_MODES = Object.freeze(['description', 'tags']);
+// How a tag request names the item, and what its description adds to a picture.
+const SUBJECTS = Object.freeze({
+    clothes: { name: 'outfit', adds: 'its era, materials and footwear' },
+    hair: { name: 'hairstyle', adds: 'its full length and hair ornaments' },
+});
 // A description is about a hundred tokens; the rest is room for reasoning models to think first.
 export const MAX_TOKENS = 2048;
 const CHAT_API = 'openai';
@@ -26,18 +33,38 @@ export function chatProfiles(context) {
     return { available: true, profiles };
 }
 
+const imagePart = image => ({ type: 'image_url', image_url: { url: `data:${image.mimeType};base64,${image.base64}` } });
+const validImage = image => Boolean(image?.base64 && image?.mimeType);
+
+/**
+ * Tags come from the picture, the item's description, or both. With both, the description
+ * supplies what a picture may not show (era, materials, hidden footwear); the picture decides the look.
+ */
+function tagMessages(category, image, text) {
+    const prompt = TAG_PROMPTS[category];
+    if (!prompt) throw new Error('Неизвестная категория вещи.');
+    if (image && !validImage(image)) throw new Error('Нет картинки для тегов.');
+    const description = String(text ?? '').replace(/\s+/g, ' ').trim();
+    if (!image && !description) throw new Error('Нет ни картинки, ни описания для тегов.');
+    const subject = SUBJECTS[category];
+    if (!image) {
+        return [{ role: 'user', content: `${prompt}\n\nThere is no picture: tag the ${subject.name} from its description.\nDESCRIPTION: ${description}` }];
+    }
+    const source = description
+        ? `\n\nThe owner's description of this ${subject.name} adds what the picture may not show, such as ${subject.adds}; `
+            + `where they disagree, tag what the picture shows.\nDESCRIPTION: ${description}`
+        : '';
+    return [{ role: 'user', content: [imagePart(image), { type: 'text', text: `${prompt}${source}` }] }];
+}
+
 /** One user turn, picture first: the most portable shape across vision APIs and SillyTavern's converters. */
-export function describeMessages(category, image) {
+export function describeMessages(category, image, { mode = 'description', text = '' } = {}) {
+    if (!FEATHER_MODES.includes(mode)) throw new Error('Неизвестный режим пера.');
+    if (mode === 'tags') return tagMessages(category, image, text);
     const prompt = OUTFIT_PROMPTS[category];
     if (!prompt) throw new Error('Неизвестная категория вещи.');
-    if (!image?.base64 || !image?.mimeType) throw new Error('Нет картинки для описания.');
-    return [{
-        role: 'user',
-        content: [
-            { type: 'image_url', image_url: { url: `data:${image.mimeType};base64,${image.base64}` } },
-            { type: 'text', text: prompt },
-        ],
-    }];
+    if (!validImage(image)) throw new Error('Нет картинки для описания.');
+    return [{ role: 'user', content: [imagePart(image), { type: 'text', text: prompt }] }];
 }
 
 /** One clean line of description, or null when the model found nothing of the category. */
@@ -55,6 +82,30 @@ export function parseDescription(text) {
         .replace(/^["'«“”*`]+|["'»“”*`]+$/g, '')
         .replace(/\s+/g, ' ')
         .replace(/[\s.]+$/, '')
+        .trim();
+    if (/^NO_OUTFIT\b/i.test(clean)) return null;
+    return clean;
+}
+
+/**
+ * One clean tag line, or null when the model found nothing of the category.
+ * A line ending in a NovelAI weight group (`1.2::kokoshnik::`) is a tag line, not a preamble.
+ */
+export function parseTags(text) {
+    const lines = String(text ?? '')
+        .replace(/<think(?:ing)?>[\s\S]*?<\/think(?:ing)?>/gi, '\n')
+        .replace(/```[\w-]*/g, '\n')
+        .split(/\r?\n/)
+        .map(line => line.trim())
+        .filter(Boolean);
+    const line = lines.find(entry => !entry.endsWith(':') || entry.endsWith('::')) ?? '';
+    const clean = line
+        .replace(/^(?:(?:danbooru|novelai|image)\s+)?(?:tags?|outfit)\s*:(?!:)\s*/i, '')
+        .replace(/^["'«“”*`]+|["'»“”*`]+$/g, '')
+        .replace(/\s+/g, ' ')
+        .replace(/\s*,\s*/g, ', ')
+        .replace(/(?:, )+,?/g, ', ')
+        .replace(/^[\s,]+|[\s,.]+$/g, '')
         .trim();
     if (/^NO_OUTFIT\b/i.test(clean)) return null;
     return clean;
@@ -90,11 +141,14 @@ async function send(request, signal) {
 }
 
 /**
- * Resolves to the description, or null when the picture shows nothing of the category.
+ * Resolves to the description (or, in tag mode, the tag line), or null when there is nothing of the category.
+ * Tag mode reads the picture, the description `text`, or both; the description mode needs a picture.
  * `key` is used only for the custom source and only as the caller read it for this endpoint.
  */
-export async function requestDescription(context, describer, { category, image, key = '', signal = null }) {
-    const messages = describeMessages(category, image);
+export async function requestDescription(context, describer, {
+    category, image = null, text = '', mode = 'description', key = '', signal = null,
+}) {
+    const messages = describeMessages(category, image, { mode, text });
     let result;
     if (describer.source === 'custom') {
         if (!describer.customUrl) throw new Error('Укажите адрес API в настройках, блок «Описание по картинке».');
@@ -113,8 +167,11 @@ export async function requestDescription(context, describer, { category, image, 
         }), signal);
     }
     if (signal?.aborted) throw new DOMException('Описание отменено.', 'AbortError');
-    const description = parseDescription(typeof result === 'string' ? result : result?.content);
-    if (description === '') throw new Error('Модель вернула пустой ответ. Проверьте, что она умеет смотреть картинки.');
+    const parse = mode === 'tags' ? parseTags : parseDescription;
+    const description = parse(typeof result === 'string' ? result : result?.content);
+    if (description === '') {
+        throw new Error(image ? 'Модель вернула пустой ответ. Проверьте, что она умеет смотреть картинки.' : 'Модель вернула пустой ответ.');
+    }
     return description;
 }
 

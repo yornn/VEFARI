@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { MAX_TOKENS, chatProfiles, customRequest, describeMessages, listCustomModels, parseDescription, requestDescription } from '../describe.js';
-import { OUTFIT_PROMPTS } from '../outfit-prompts.js';
+import {
+    MAX_TOKENS, chatProfiles, customRequest, describeMessages, listCustomModels, parseDescription, parseTags, requestDescription,
+} from '../describe.js';
+import { OUTFIT_PROMPTS, TAG_PROMPTS } from '../outfit-prompts.js';
 
 const image = { mimeType: 'image/png', base64: 'iVBORw0KGgo=' };
 const profiles = [
@@ -60,6 +62,41 @@ test('replies are cleaned to one line; NO_OUTFIT means nothing was found', () =>
     assert.equal(parseDescription('no_outfit.'), null);
     assert.equal(parseDescription('  '), '');
     assert.equal(parseDescription(undefined), '');
+});
+
+test('tag mode reads the picture, the description, or both, with the tag prompt of the category', () => {
+    const [both] = describeMessages('clothes', image, { mode: 'tags', text: 'madder-red wool sarafan\nover a linen shift' });
+    assert.deepEqual(both.content[0], { type: 'image_url', image_url: { url: 'data:image/png;base64,iVBORw0KGgo=' } });
+    assert.ok(both.content[1].text.startsWith(TAG_PROMPTS.clothes));
+    assert.match(both.content[1].text, /where they disagree, tag what the picture shows\.\nDESCRIPTION: madder-red wool sarafan over a linen shift$/);
+    const [pictureOnly] = describeMessages('hair', image, { mode: 'tags' });
+    assert.equal(pictureOnly.content[1].text, TAG_PROMPTS.hair);
+    const [textOnly] = describeMessages('hair', null, { mode: 'tags', text: 'crown braid' });
+    assert.equal(textOnly.content, `${TAG_PROMPTS.hair}\n\nThere is no picture: tag the hairstyle from its description.\nDESCRIPTION: crown braid`);
+    assert.throws(() => describeMessages('clothes', null, { mode: 'tags', text: '  ' }), /ни картинки, ни описания/);
+    assert.throws(() => describeMessages('cloak', image, { mode: 'tags' }), /категория/);
+    assert.throws(() => describeMessages('clothes', image, { mode: 'poem' }), /режим/);
+    // The description mode still needs a picture.
+    assert.throws(() => describeMessages('clothes', null, { text: 'a coat' }), /Нет картинки/);
+});
+
+test('tag replies are cleaned to one tag line; weight groups at the end are not taken for a preamble', () => {
+    assert.equal(parseTags('Here are the tags:\nrussian clothes, 1.2::kokoshnik::, red pinafore dress, flats, -2::high heels::'),
+        'russian clothes, 1.2::kokoshnik::, red pinafore dress, flats, -2::high heels::');
+    assert.equal(parseTags('Tags: medieval,  green dress ,, ankle boots.'), 'medieval, green dress, ankle boots');
+    assert.equal(parseTags('<think>boots?</think>\n```\n"victorian, black dress, 1.2::high collar::"\n```'), 'victorian, black dress, 1.2::high collar::');
+    assert.equal(parseTags('NO_OUTFIT'), null);
+    assert.equal(parseTags(''), '');
+});
+
+test('a tag request without a picture goes out as text and its reply is parsed as tags', async () => {
+    const context = hostContext({ reply: { content: 'Tags:\nrussian clothes, 1.2::kokoshnik::, flats' } });
+    const describer = { source: 'profile', profileId: 'vision', customUrl: '', customModel: '' };
+    const tags = await requestDescription(context, describer, { category: 'clothes', image: null, text: 'red sarafan', mode: 'tags' });
+    assert.equal(tags, 'russian clothes, 1.2::kokoshnik::, flats');
+    assert.match(context.calls.profile[0][1][0].content, /DESCRIPTION: red sarafan$/);
+    const empty = hostContext({ reply: { content: '' } });
+    await assert.rejects(requestDescription(empty, describer, { category: 'clothes', text: 'red sarafan', mode: 'tags' }), error => error.message === 'Модель вернула пустой ответ.');
 });
 
 test('the custom route reads no stored SillyTavern key and sends only the given one', () => {

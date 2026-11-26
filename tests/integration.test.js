@@ -284,7 +284,7 @@ test('a prompt written from the chat before a change is noted; dry runs, quiet r
 
 test('{{outfits}} registers with the macro engine in use, gives the current lines and is removed on dispose', () => {
     const modern = macroHost(true);
-    assert.deepEqual([...modern.registry.keys()], ['outfits']);
+    assert.deepEqual([...modern.registry.keys()], ['outfits', 'outfit_tags']);
     assert.equal(modern.registry.get('outfits').category, 'misc');
     assert.match(modern.registry.get('outfits').description, /VEFARI/);
     assert.equal(modern.registry.get('outfits').handler(), 'clothes Alice: coat description');
@@ -293,10 +293,50 @@ test('{{outfits}} registers with the macro engine in use, gives the current line
     modern.h.controller.dispose();
     assert.equal(modern.registry.size, 0);
     const legacy = macroHost(false);
-    assert.deepEqual([...legacy.registry.keys()], ['legacy:outfits']);
+    assert.deepEqual([...legacy.registry.keys()], ['legacy:outfits', 'legacy:outfit_tags']);
     assert.equal(legacy.registry.get('legacy:outfits').handler('nonce'), 'clothes Alice: coat description');
     legacy.h.controller.dispatch({ type: 'set-enabled', enabled: false });
     assert.equal(legacy.registry.get('legacy:outfits').handler('nonce'), '');
+});
+
+test('{{outfit_tags}} gives the tags of whatever is worn right now; the chat line and {{outfits}} keep the descriptions', () => {
+    const { h, registry } = macroHost(true);
+    const tags = () => registry.get('outfit_tags').handler();
+    assert.match(registry.get('outfit_tags').description, /VEFARI.*tags/);
+    // No tags yet: the description stands in.
+    assert.equal(tags(), 'clothes Alice: coat description');
+    h.controller.dispatch({
+        type: 'edit-item',
+        item: { ...garment('coat'), imagePath: '/user/images/vefari_refs/coat.png', tags: 'medieval, 1.2::hooded cloak::, ankle boots' },
+    });
+    h.controller.dispatch({
+        type: 'add-item', item: { ...garment('sarafan'), description: 'madder-red wool sarafan', tags: 'russian clothes, 1.2::kokoshnik::, red pinafore dress, flats' },
+    });
+    h.controller.dispatch({ type: 'add-item', item: { ...garment('braid', 'hair'), tags: 'long hair, blonde hair, 1.2::single braid::' } });
+    assert.equal(tags(), 'clothes Alice: medieval, 1.2::hooded cloak::, ankle boots');
+    // A change of outfit shows on the very next expansion, nothing cached in between.
+    h.controller.dispatch({ type: 'wear', ...owner, itemId: 'sarafan' });
+    assert.equal(tags(), 'clothes Alice: russian clothes, 1.2::kokoshnik::, red pinafore dress, flats');
+    h.controller.dispatch({ type: 'wear', ...owner, itemId: 'braid' });
+    assert.equal(tags(), 'clothes Alice: russian clothes, 1.2::kokoshnik::, red pinafore dress, flats; hairstyle: long hair, blonde hair, 1.2::single braid::');
+    h.controller.dispatch({ type: 'wear', ...owner, itemId: 'coat' });
+    assert.equal(tags(), 'clothes Alice: medieval, 1.2::hooded cloak::, ankle boots; hairstyle: long hair, blonde hair, 1.2::single braid::');
+    // The storyteller never sees tags.
+    assert.equal(h.prompt(), 'clothes Alice: coat description; hairstyle: braid description');
+    assert.equal(registry.get('outfits').handler(), 'clothes Alice: coat description; hairstyle: braid description');
+    assert.equal(h.controller.view().tagPrompt, tags());
+    h.controller.dispatch({ type: 'clear-owner', ...owner });
+    assert.equal(tags(), '');
+});
+
+test('a prompt rewritten through {{outfit_tags}} after a change counts as written with the new outfit', async () => {
+    const { h, registry } = macroHost(true);
+    h.context.eventSource.emit('generate', 'normal', {}, false);
+    redress(h);
+    registry.get('outfit_tags').handler();
+    const rewritten = geminiBody('Alice by the fire, red dress');
+    await generate(h, rewritten);
+    assert.equal(h.scope.sent.at(-1)[1].body, rewritten);
 });
 
 test('a prompt rewritten through {{outfits}} after a change already has the new outfit and gets nothing', async () => {

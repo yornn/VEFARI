@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { DEFAULT_INJECT_DEPTH, VERSION, TARGETS, reduceWardrobe, selectWardrobe, selectCollection } from './wardrobe.js';
 import { readSettings, writeSettings } from './storage.js';
-import { PROMPT_KEY, composePrompt, resolveParticipants, wardrobeSnapshot } from './prompt.js';
+import { PROMPT_KEY, composePrompt, composeTags, resolveParticipants, wardrobeSnapshot } from './prompt.js';
 import { loadReference } from './images.js';
 import { readGenerator as readGeneratorSettings } from './generator.js';
 import {
@@ -13,7 +13,10 @@ import { installInterceptor } from './interceptor.js';
 const IN_CHAT = 1;
 const SYSTEM_ROLE = 0;
 export const OUTFITS_MACRO = 'outfits';
+export const OUTFIT_TAGS_MACRO = 'outfit_tags';
 const MACRO_DESCRIPTION = 'VEFARI: what Char and User wear now, one line each (clothes Name: …; hairstyle: …). Empty when nothing is worn.';
+const TAGS_MACRO_DESCRIPTION = 'VEFARI: the same lines as {{outfits}} with image tags (e.g. for NovelAI) instead of descriptions; '
+    + 'an item without tags gives its description. Empty when nothing is worn.';
 
 /**
  * Registers a {{name}} macro and returns its removal. SillyTavern has two macro engines:
@@ -53,6 +56,7 @@ export function createController(getContext, {
             selection: selectWardrobe(state, participants?.characterKey, target),
             collection: selectCollection(state, target),
             prompt: composePrompt(snapshot),
+            tagPrompt: composeTags(snapshot),
             report,
         };
     }
@@ -86,16 +90,19 @@ export function createController(getContext, {
         refresh();
     }
 
-    // {{outfits}}: the same lines on demand, for the generator's prompt model (its OOC field or instruction).
-    function outfitsMacro() {
-        try {
-            const { snapshot } = view();
-            memory.sawWriter(outfitSignatures(snapshot));
-            return composePrompt(snapshot);
-        } catch (error) {
-            reportError(error);
-            return '';
-        }
+    // {{outfits}} and {{outfit_tags}}: the lines on demand, for the generator's prompt model (its OOC field or instruction).
+    // Read fresh on every call, so a change of outfit shows at once; either one tells the bridge the writer saw it.
+    function outfitMacro(compose) {
+        return () => {
+            try {
+                const { snapshot } = view();
+                memory.sawWriter(outfitSignatures(snapshot));
+                return compose(snapshot);
+            } catch (error) {
+                reportError(error);
+                return '';
+            }
+        };
     }
 
     function notify() {
@@ -186,11 +193,16 @@ export function createController(getContext, {
             eventSource.on(event, callback);
             bindings.push(() => eventSource.removeListener(event, callback));
         }
-        try {
-            bindings.push(registerMacro(getContext(), OUTFITS_MACRO, outfitsMacro, MACRO_DESCRIPTION));
-        } catch (error) {
-            // Without the macro the chat line and the change notes still work.
-            reportError(error);
+        for (const [name, compose, description] of [
+            [OUTFITS_MACRO, composePrompt, MACRO_DESCRIPTION],
+            [OUTFIT_TAGS_MACRO, composeTags, TAGS_MACRO_DESCRIPTION],
+        ]) {
+            try {
+                bindings.push(registerMacro(getContext(), name, outfitMacro(compose), description));
+            } catch (error) {
+                // Without the macros the chat line and the change notes still work.
+                reportError(error);
+            }
         }
         uninstall = installInterceptor(scope, { accepts: acceptsRequest, transform: transformRequest }, reportError);
         connected = true;

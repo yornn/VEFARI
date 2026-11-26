@@ -10,7 +10,7 @@ import { createController } from './integration.js';
 import { createId } from './ids.js';
 import { retainedImages } from './storage.js';
 import { deleteUnusedImage, imageUrl, loadReference, MAX_IMAGE_BYTES, prepareImage, uploadImage } from './images.js';
-import { createZip, embedOutfitText, extractOutfitText, safeFilename } from './transfer.js';
+import { createZip, embedOutfitText, extractOutfit, safeFilename } from './transfer.js';
 import { createEmblem, createIcon, createRunes, fibulaOutline } from './icons.js';
 import { createCard, createChip, createEmpty, createSendMark, createSlot, createTile } from './render.js';
 import { mountWardrobeWindow } from './window.js';
@@ -65,7 +65,7 @@ function appendImage(parent, item) {
 }
 
 function render() {
-    const { state: settings, participants: character, selection, collection, prompt, report } = controller.view(target);
+    const { state: settings, participants: character, selection, collection, prompt, tagPrompt, report } = controller.view(target);
     const active = selection.items;
     const context = getContext();
     participantNames = character
@@ -114,6 +114,7 @@ function render() {
     for (const item of shown) list.append(createCard(item, { worn: active.some(entry => entry.id === item.id) }));
     if (!shown.length) list.append(createEmpty(filter !== 'all'));
     field('prompt').textContent = prompt || 'Инжект пуст: гардероб выключен, нет активных вещей или не выбран персонаж.';
+    field('prompt_tags').textContent = tagPrompt || 'Макрос пуст по той же причине.';
 }
 
 function refreshView() {
@@ -203,66 +204,96 @@ async function editorImage() {
     return loadReference(savedImagePath());
 }
 
-function setDescribing(active) {
-    const label = active ? 'Остановить описание' : 'Описать по картинке';
-    field('describe').dataset.busy = String(active);
-    field('describe').title = label;
-    field('describe').setAttribute('aria-label', label);
-    field('description').readOnly = active;
-    field('description').setAttribute('aria-busy', String(active));
+// Each field has its own feather: one writes the description from the picture,
+// the other writes NovelAI tags from the picture and the description.
+const FEATHERS = Object.freeze({
+    description: {
+        button: 'describe', output: 'description', idle: 'Описать по картинке', stop: 'Остановить описание',
+        replace: 'Заменить текущее описание новым?', cancelled: 'Описание отменено.', done: 'Описание готово: проверьте его и сохраните вещь.',
+    },
+    tags: {
+        button: 'describe_tags', output: 'tags', idle: 'Написать теги для NovelAI', stop: 'Остановить теги',
+        replace: 'Заменить текущие теги новыми?', cancelled: 'Теги отменены.', done: 'Теги готовы: проверьте их и сохраните вещь.',
+    },
+});
+
+/** `mode` is the feather at work, or null. The other feather waits so one click never stops the wrong one. */
+function setDescribing(mode) {
+    for (const [key, feather] of Object.entries(FEATHERS)) {
+        const active = key === mode;
+        const button = field(feather.button);
+        const label = active ? feather.stop : feather.idle;
+        button.dataset.busy = String(active);
+        button.disabled = Boolean(mode) && !active;
+        button.title = label;
+        button.setAttribute('aria-label', label);
+        field(feather.output).readOnly = active;
+        field(feather.output).setAttribute('aria-busy', String(active));
+    }
 }
 
 function cancelDescribing(reason) {
     if (!describing) return;
-    describing.abort(reason);
+    describing.abort.abort(reason);
     describing = null;
-    setDescribing(false);
+    setDescribing(null);
 }
 
 /** Runs beside the busy lock: the editor stays usable and the feather itself is the stop button. */
-async function describeOutfit() {
+async function describeOutfit(mode) {
+    const feather = FEATHERS[mode];
     if (describing) {
+        if (describing.mode !== mode) return;
         cancelDescribing('user');
-        status('Описание отменено.');
+        status(feather.cancelled);
         return;
     }
     if (busy) return;
     const hasImage = !field('remove_image').checked && Boolean(field('image').files.length || pendingImport || savedImagePath());
-    if (!hasImage) {
-        status('Сначала добавьте картинку: перо описывает то, что на ней.', true);
+    const text = mode === 'tags' ? field('description').value.trim() : '';
+    if (mode === 'tags' ? !hasImage && !text : !hasImage) {
+        status(mode === 'tags'
+            ? 'Сначала добавьте картинку или описание: по ним перо пишет теги.'
+            : 'Сначала добавьте картинку: перо описывает то, что на ней.', true);
         return;
     }
-    if (field('description').value.trim() && !window.confirm('Заменить текущее описание новым?')) return;
+    const output = field(feather.output);
+    if (output.value.trim() && !window.confirm(feather.replace)) return;
     const category = field('category').value;
     const { describer } = controller.view().state;
     const abort = new AbortController();
-    describing = abort;
-    setDescribing(true);
-    status(`Перо смотрит на картинку: ${CATEGORIES[category]}…`);
+    describing = { abort, mode };
+    setDescribing(mode);
+    status(mode === 'tags'
+        ? `Перо пишет теги для NovelAI ${hasImage ? 'по картинке' : 'по описанию'}: ${CATEGORIES[category]}…`
+        : `Перо смотрит на картинку: ${CATEGORIES[category]}…`);
     try {
-        const image = await editorImage();
+        const image = hasImage ? await editorImage() : null;
         if (abort.signal.aborted) return;
-        const description = await requestDescription(getContext(), describer, {
+        const result = await requestDescription(getContext(), describer, {
             category,
             image,
+            text,
+            mode,
             key: describer.source === 'custom' ? keys.read(describer.customUrl) : '',
             signal: abort.signal,
         });
         // A closed, saved or reset editor gets nothing written into it.
         if (abort.signal.aborted) return;
-        if (description === null) {
-            status(`На картинке не нашлось ничего для категории «${CATEGORIES[category]}». Проверьте категорию или картинку.`, true);
+        if (result === null) {
+            status(`${hasImage ? 'На картинке' : 'В описании'} не нашлось ничего для категории «${CATEGORIES[category]}». `
+                + `Проверьте категорию или ${hasImage ? 'картинку' : 'описание'}.`, true);
             return;
         }
-        field('description').value = description;
+        output.value = result;
         dirty = true;
-        status('Описание готово: проверьте его и сохраните вещь.');
+        status(feather.done);
     } catch (error) {
         if (!abort.signal.aborted) status(error.message || String(error), true);
     } finally {
-        if (describing === abort) {
+        if (describing?.abort === abort) {
             describing = null;
-            setDescribing(false);
+            setDescribing(null);
         }
     }
 }
@@ -351,6 +382,7 @@ function editItem(item) {
     field('editor_title').textContent = 'Изменить вещь';
     field('name').value = item.name;
     field('description').value = item.description;
+    field('tags').value = item.tags;
     field('category').value = item.category;
     field(`audience_${item.audiences.length === 2 ? 'both' : item.audiences[0]}`).checked = true;
     field('image_actions').hidden = !item.imagePath;
@@ -451,28 +483,31 @@ async function placeholderImage(name) {
     return new Uint8Array(await blob.arrayBuffer());
 }
 
-function importItem(file, description) {
+function importItem(file, { description, tags }) {
     resetEditor();
     pendingImport = file;
     const baseName = file.name.replace(/\.[^.]+$/, '');
     field('editor_title').textContent = 'Импорт вещи';
     field('name').value = baseName;
     field('description').value = description;
+    field('tags').value = tags;
     field('export_item').hidden = false;
     showPicked(file);
     dirty = true;
     showEditor(false);
     field('name').focus();
-    status('Описание вшито в картинку. Выберите категорию и сохраните вещь.');
+    status(tags
+        ? 'Описание и теги вшиты в картинку. Выберите категорию и сохраните вещь.'
+        : 'Описание вшито в картинку. Выберите категорию и сохраните вещь.');
 }
 
 async function handleImport(file) {
     if (file.type !== 'image/png') throw new Error('Импортируются только PNG со вшитым описанием.');
     if (!file.size) throw new Error('Изображение пустое.');
     if (file.size > MAX_IMAGE_BYTES) throw new Error('Изображение должно быть не больше 10 МБ.');
-    const description = extractOutfitText(new Uint8Array(await file.arrayBuffer()));
-    if (!description) throw new Error('В этой картинке нет вшитого описания наряда.');
-    importItem(file, description);
+    const outfit = extractOutfit(new Uint8Array(await file.arrayBuffer()));
+    if (!outfit) throw new Error('В этой картинке нет вшитого описания наряда.');
+    importItem(file, outfit);
 }
 
 async function exportItem() {
@@ -487,9 +522,10 @@ async function exportItem() {
         if (!item?.imagePath) throw new Error('Экспорт доступен для вещи с сохранённой картинкой.');
         bytes = base64Bytes((await loadReference(item.imagePath)).base64);
     }
-    const png = embedOutfitText(bytes, description);
+    const tags = field('tags').value.trim();
+    const png = embedOutfitText(bytes, description, tags);
     downloadBlob(new Blob([png], { type: 'image/png' }), `${safeFilename(name)}.png`);
-    status(`Наряд «${name || 'без названия'}» экспортирован: описание вшито в PNG.`);
+    status(`Наряд «${name || 'без названия'}» экспортирован: ${tags ? 'описание и теги вшиты' : 'описание вшито'} в PNG.`);
 }
 
 async function exportAll() {
@@ -506,11 +542,11 @@ async function exportAll() {
         let filename = `${base}.png`;
         for (let copy = 2; usedNames.has(filename); copy++) filename = `${base} (${copy}).png`;
         usedNames.add(filename);
-        entries.push({ name: filename, data: embedOutfitText(bytes, item.description) });
+        entries.push({ name: filename, data: embedOutfitText(bytes, item.description, item.tags) });
     }
     const archive = createZip(entries);
     downloadBlob(new Blob([archive], { type: 'application/zip' }), `vefari-wardrobe-${new Date().toISOString().slice(0, 10)}.zip`);
-    status(`Экспортировано нарядов: ${entries.length}. Описание каждого вшито в свой PNG.`);
+    status(`Экспортировано нарядов: ${entries.length}. Описание и теги каждого вшиты в свой PNG.`);
 }
 
 async function runAction(action) {
@@ -544,6 +580,7 @@ async function handleSave() {
         id: itemId || createId(),
         name: field('name').value.trim(),
         description: field('description').value.trim(),
+        tags: field('tags').value.trim(),
         category: field('category').value,
         audiences: audience === 'both' ? ['bot', 'user'] : [audience],
         imagePath: field('remove_image').checked ? '' : previous?.imagePath || '',
@@ -689,7 +726,9 @@ async function init() {
         field('import_file').value = '';
         if (file) void runAction(() => handleImport(file));
     });
-    field('describe').addEventListener('click', () => { void describeOutfit(); });
+    for (const [mode, feather] of Object.entries(FEATHERS)) {
+        field(feather.button).addEventListener('click', () => { void describeOutfit(mode); });
+    }
     field('describer_source').addEventListener('change', event => {
         const { value } = event.target;
         applySetting(() => setDescriber(value === 'custom'

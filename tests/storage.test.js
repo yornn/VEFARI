@@ -41,7 +41,8 @@ test('prototype migration keeps inventory and disabled state, and the piece its 
     const state = decodeSettings(raw);
     assert.equal(state.schemaVersion, 4);
     assert.equal(state.enabled, false);
-    assert.deepEqual(state.items, raw.items.map(item => ({ ...item, category: 'clothes' })));
+    // Image tags came later: old items have none.
+    assert.deepEqual(state.items, raw.items.map(item => ({ ...item, category: 'clothes', tags: '' })));
     assert.deepEqual(selectWardrobe(state, owner.characterKey, 'bot').items.map(item => item.id), ['shirt']);
     assert.deepEqual(state.assignments[0].itemIds, ['shirt']);
     assert.equal(selectWardrobe(state, owner.characterKey, 'user').items[0].id, 'dress');
@@ -180,6 +181,19 @@ test('injection depth defaults when absent and keeps a saved value', () => {
     assert.equal(decodeSettings(saved).injectDepth, 4);
     for (const depth of [0, 12, 100]) assert.equal(decodeSettings({ ...saved, injectDepth: depth }).injectDepth, depth);
     assert.throws(() => decodeSettings({ ...saved, injectDepth: 101 }), /от 0 до 100/);
+});
+
+test('image tags are saved with the item, default to none in older data and must be text', () => {
+    const saved = JSON.parse(JSON.stringify(inventory({ ...garment('coat'), tags: '  medieval, 1.2::hooded cloak::, ankle boots ' })));
+    assert.equal(decodeSettings(saved).items[0].tags, 'medieval, 1.2::hooded cloak::, ankle boots');
+    const context = { extensionSettings: {}, saveSettingsDebounced: () => {} };
+    writeSettings(context, saved);
+    assert.equal(readSettings(context).items[0].tags, 'medieval, 1.2::hooded cloak::, ankle boots');
+    const older = JSON.parse(JSON.stringify(saved));
+    delete older.items[0].tags;
+    assert.equal(decodeSettings(older).items[0].tags, '');
+    older.items[0].tags = ['medieval'];
+    assert.throws(() => decodeSettings(older), /Теги для картинок/);
 });
 
 test('the single generator switch of 0.7 becomes the same mode for both, and item flags are dropped', () => {

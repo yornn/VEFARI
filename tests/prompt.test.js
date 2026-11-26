@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { composePrompt, outfitBlock, resolveParticipants, wardrobeSnapshot } from '../prompt.js';
+import { composePrompt, composeTags, outfitBlock, resolveParticipants, wardrobeSnapshot } from '../prompt.js';
 import { createState, reduceWardrobe } from '../wardrobe.js';
 import { garment, inventory, owner, wear } from './fixtures.js';
 
@@ -48,6 +48,25 @@ test('clothes and hairstyle share one line, joined by a semicolon', () => {
     assert.equal(composePrompt(wardrobeSnapshot(state, resolveParticipants(ctx))),
         'clothes Кристина: long dark purple tunic, mid-thigh length, medieval Norse attire; '
         + 'hairstyle: ultra-blunt bowl-shaped micro bob, heavy straight fringe');
+});
+
+test('tag lines have the same people and shape, with tags in place of descriptions; the chat line keeps descriptions', () => {
+    const items = [
+        { ...garment('sarafan'), description: 'madder-red wool sarafan over a linen shift', tags: 'russian clothes, 1.2::kokoshnik::, red pinafore dress, flats' },
+        { ...garment('braid', 'hair'), description: 'waist-length ash-blonde braid' },
+        { ...garment('cloak'), audiences: ['user'], tags: 'medieval, 1.2::hooded cloak::, ankle boots' },
+    ];
+    let state = inventory(...items);
+    state = wear(wear(state, 'sarafan'), 'braid');
+    state = wear(state, 'cloak', { ...owner, target: 'user' });
+    assert.equal(composeTags(snapshot(state)),
+        'clothes Alice: russian clothes, 1.2::kokoshnik::, red pinafore dress, flats; hairstyle: waist-length ash-blonde braid\n'
+        + 'clothes Player: medieval, 1.2::hooded cloak::, ankle boots');
+    assert.equal(composePrompt(snapshot(state)),
+        'clothes Alice: madder-red wool sarafan over a linen shift; hairstyle: waist-length ash-blonde braid\n'
+        + 'clothes Player: cloak description');
+    assert.equal(composeTags(snapshot(reduceWardrobe(state, { type: 'set-enabled', enabled: false }))), '');
+    assert.equal(composeTags(null), '');
 });
 
 test('a hairstyle alone carries the name itself', () => {

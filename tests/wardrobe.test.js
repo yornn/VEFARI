@@ -29,6 +29,7 @@ test('text-only items are trimmed and created without mutating the input', () =>
     assert.equal(next.items[0].name, 'Coat');
     assert.equal(next.items[0].description, 'Blue coat');
     assert.equal(next.items[0].imagePath, '');
+    assert.equal(next.items[0].tags, '');
     assert.equal(Object.hasOwn(next.items[0], 'sendImage'), false);
     assert.equal(state.items.length, 0);
 });
@@ -36,7 +37,7 @@ test('text-only items are trimmed and created without mutating the input', () =>
 test('the per-item send flag of older versions is dropped, whatever its value', () => {
     for (const sendImage of [false, true, 'yes']) {
         const state = inventory({ ...garment('coat'), sendImage });
-        assert.deepEqual(Object.keys(state.items[0]).sort(), ['audiences', 'category', 'description', 'id', 'imagePath', 'name']);
+        assert.deepEqual(Object.keys(state.items[0]).sort(), ['audiences', 'category', 'description', 'id', 'imagePath', 'name', 'tags']);
     }
 });
 

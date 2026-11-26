@@ -61,6 +61,7 @@
                     <section class="vefari_settings_block" aria-labelledby="vefari_settings_generator">
                         <h4 id="vefari_settings_generator">Генератор картинок</h4>
                         <p class="vefari_hint">Впишите в OOC генератора <code class="vefari_macro">{{outfits}}</code> — модель, которая пишет промпт картинки, будет знать, кто во что одет сейчас, и сама решит, сколько показать в кадре.</p>
+                        <p class="vefari_hint">Для NovelAI — <code class="vefari_macro">{{outfit_tags}}</code>: те же строки, но с тегами вещей вместо описаний. У вещи без тегов подставится описание.</p>
                         <div class="vefari_limit">
                             <label for="vefari_image_limit">Максимум картинок</label>
                             <div class="vefari_stepper">
@@ -76,7 +77,7 @@
                     <section class="vefari_settings_block" aria-labelledby="vefari_settings_exchange">
                         <h4 id="vefari_settings_exchange">Обмен</h4>
                         <button id="vefari_export_all" class="vefari_button" type="button"><span data-icon="export"></span>Экспорт всех нарядов</button>
-                        <p class="vefari_hint">ZIP: в каждую картинку вшито описание вещи.</p>
+                        <p class="vefari_hint">ZIP: в каждую картинку вшиты описание вещи и её теги.</p>
                     </section>
                     <section class="vefari_settings_block vefari_settings_describer" aria-labelledby="vefari_settings_describer">
                         <h4 id="vefari_settings_describer">Описание по картинке</h4>
@@ -93,12 +94,14 @@
                             <datalist id="vefari_describer_models"></datalist>
                             <button id="vefari_describer_check" class="vefari_button" type="button">Проверить и загрузить модели</button>
                         </div>
-                        <p class="vefari_hint">Нужна модель, которая видит картинки. Профили работают через SillyTavern и его ключи — VEFARI их не читает. Свой ключ хранится только в этом браузере, привязан к адресу и уходит только на него.</p>
+                        <p class="vefari_hint">Нужна модель, которая видит картинки; теги по одному описанию, без картинки, напишет любая. Профили работают через SillyTavern и его ключи — VEFARI их не читает. Свой ключ хранится только в этом браузере, привязан к адресу и уходит только на него.</p>
                     </section>
                     <section class="vefari_settings_block" aria-labelledby="vefari_settings_prompt">
                         <div class="vefari_prompt_head"><h4 id="vefari_settings_prompt">Текст инжекта</h4><div id="vefari_send_marks" class="vefari_send_marks" role="list" aria-label="Что уходит в генератор картинок"></div></div>
                         <pre id="vefari_prompt"></pre>
                         <p class="vefari_hint">Этот текст уходит в чат и подставляется вместо <code class="vefari_macro">{{outfits}}</code>. Картинки вещей — только в генератор картинок, только после смены наряда и только у того, кому в оружейной выбран режим «текст и картинка».</p>
+                        <pre id="vefari_prompt_tags" aria-label="Текст макроса outfit_tags"></pre>
+                        <p class="vefari_hint">А это подставляется вместо <code class="vefari_macro">{{outfit_tags}}</code>; в чат не уходит.</p>
                     </section>
                 </div>
             </section>
@@ -137,6 +140,14 @@
                                 </div>
                                 <textarea id="vefari_description" rows="4" placeholder="Плотная шерсть цвета пепла, подбитая волчьим мехом, железная фибула у горла" required></textarea>
                                 <span class="vefari_hint">Описание уходит в чат и в макрос {{outfits}}; картинка — в генератор картинок после смены наряда, если в оружейной выбран режим с картинкой. Перо напишет описание по картинке для выбранной категории.</span>
+                            </div>
+                            <div class="vefari_field">
+                                <div class="vefari_field_head">
+                                    <label for="vefari_tags">Теги для картинок <span class="vefari_optional">необязательно</span></label>
+                                    <button id="vefari_describe_tags" class="vefari_icon_button vefari_describe" type="button" title="Написать теги для NovelAI" aria-label="Написать теги для NovelAI" data-busy="false"><span data-icon="feather"></span></button>
+                                </div>
+                                <textarea id="vefari_tags" rows="3" spellcheck="false" autocapitalize="off" placeholder="russian clothes, 1.2::kokoshnik::, white shirt, puffy long sleeves, red pinafore dress, brown boots"></textarea>
+                                <span class="vefari_hint">Danbooru-теги для NovelAI. Уходят только в макрос {{outfit_tags}}, в чат не попадают; пусто — макрос возьмёт описание. Перо напишет теги по картинке и описанию.</span>
                             </div>
                         </div>
                     </div>

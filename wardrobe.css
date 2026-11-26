@@ -257,7 +257,7 @@ textarea { min-height: 112px; max-height: 300px; resize: vertical; }
 .vefari_send_mark[data-mode="image"] { border-color: #9fc3d659; color: var(--vefari-frost); }
 .vefari_send_mark_owner { color: var(--vefari-snow); font: 500 12px/1.3 var(--vefari-caps); letter-spacing: 0.06em; }
 .vefari_send_mark_name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#vefari_prompt { align-self: stretch; max-height: 220px; margin: 0; padding: 10px 12px; overflow-y: auto; border: 1px solid var(--vefari-iron); background: var(--vefari-deep); color: #b9c3c9; font: 12px/1.6 ui-monospace, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+#vefari_prompt, #vefari_prompt_tags { align-self: stretch; max-height: 220px; margin: 0; padding: 10px 12px; overflow-y: auto; border: 1px solid var(--vefari-iron); background: var(--vefari-deep); color: #b9c3c9; font: 12px/1.6 ui-monospace, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
 /* Feather connection: a profile from the plug menu, or the user's own endpoint with a browser-only key. */
 .vefari_settings_describer { grid-column: 1 / -1; }
 .vefari_settings_block .vefari_field { align-self: stretch; margin-bottom: 0; }
@@ -306,6 +306,7 @@ textarea { min-height: 112px; max-height: 300px; resize: vertical; }
 @keyframes vefari-quill { from { transform: rotate(-9deg); } to { transform: rotate(7deg) translateX(1px); } }
 textarea[aria-busy="true"] { border-style: dashed; color: var(--vefari-ash); }
 .vefari_field > .vefari_hint { margin-top: 2px; }
+.vefari_optional { margin-left: 4px; color: var(--vefari-ash); font-size: 11px; }
 .vefari_editor_footer {
     position: sticky; bottom: 0; z-index: 2; display: flex; align-items: center; gap: 8px;
     margin: 6px 0 calc(-1 * var(--vefari-pad)); padding: 12px 0 var(--vefari-pad);

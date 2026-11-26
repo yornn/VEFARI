@@ -4,6 +4,9 @@
 
 const PNG_SIGNATURE = new Uint8Array([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]);
 const KEYWORD = 'vefari';
+// Image tags go in a chunk of their own: older VEFARI reads the description and skips it.
+const TAGS_KEYWORD = 'vefari_tags';
+const OWN_KEYWORDS = [KEYWORD, TAGS_KEYWORD];
 const FALLBACK_KEYWORDS = ['Description'];
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
@@ -47,8 +50,31 @@ function itxtData(keyword, text) {
     return new Uint8Array([...ascii(keyword), 0, 0, 0, 0, 0, ...encoder.encode(text)]);
 }
 
-/** Embed the outfit description into a PNG without re-encoding the picture. */
-export function embedOutfitText(png, text) {
+/** Every chunk as { type, start, end, data }; a truncated tail ends the walk. */
+function chunks(bytes) {
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    const found = [];
+    let offset = PNG_SIGNATURE.length;
+    while (offset + 12 <= bytes.length) {
+        const length = view.getUint32(offset);
+        if (offset + 12 + length > bytes.length) break;
+        const type = decoder.decode(bytes.subarray(offset + 4, offset + 8));
+        found.push({ type, start: offset, end: offset + 12 + length, data: bytes.subarray(offset + 8, offset + 8 + length) });
+        if (type === 'IEND') break;
+        offset += 12 + length;
+    }
+    return found;
+}
+
+function textOf(chunk) {
+    return chunk.type === 'iTXt' || chunk.type === 'tEXt' ? readTextChunk(chunk.type, chunk.data) : null;
+}
+
+/**
+ * Embed the outfit description, and its image tags when there are any, into a PNG without
+ * re-encoding the picture. VEFARI's earlier chunks are dropped, so a re-export never keeps stale tags.
+ */
+export function embedOutfitText(png, text, tags = '') {
     const bytes = bytesOf(png);
     if (!isPng(bytes)) throw new Error('Файл не является PNG-изображением.');
     if (bytes.length < 33) throw new Error('Повреждённый PNG: нет заголовка IHDR.');
@@ -56,11 +82,23 @@ export function embedOutfitText(png, text) {
     if (!description) throw new Error('Пустой текст наряда вшивать нечего.');
     const insertAt = 8 + 12 + new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getUint32(8);
     if (insertAt > bytes.length) throw new Error('Повреждённый PNG: нет заголовка IHDR.');
-    const chunk = pngChunk('iTXt', itxtData(KEYWORD, description));
-    const result = new Uint8Array(bytes.length + chunk.length);
-    result.set(bytes.subarray(0, insertAt));
-    result.set(chunk, insertAt);
-    result.set(bytes.subarray(insertAt), insertAt + chunk.length);
+    const imageTags = typeof tags === 'string' ? tags.trim() : '';
+    const added = [pngChunk('iTXt', itxtData(KEYWORD, description))];
+    if (imageTags) added.push(pngChunk('iTXt', itxtData(TAGS_KEYWORD, imageTags)));
+    const parts = [bytes.subarray(0, insertAt), ...added];
+    let cursor = insertAt;
+    for (const chunk of chunks(bytes)) {
+        if (chunk.start < insertAt || !OWN_KEYWORDS.includes(textOf(chunk)?.keyword)) continue;
+        parts.push(bytes.subarray(cursor, chunk.start));
+        cursor = chunk.end;
+    }
+    parts.push(bytes.subarray(cursor));
+    const result = new Uint8Array(parts.reduce((size, part) => size + part.length, 0));
+    let offset = 0;
+    for (const part of parts) {
+        result.set(part, offset);
+        offset += part.length;
+    }
     return result;
 }
 
@@ -82,26 +120,30 @@ function readTextChunk(type, data) {
     return text ? { keyword, text } : null;
 }
 
-/** Read an embedded outfit description, preferring VEFARI's own keyword. */
-export function extractOutfitText(png) {
+/**
+ * Read an embedded outfit: { description, tags }, or null without a description.
+ * VEFARI's own keyword wins over a generic Description chunk; tags are '' when absent.
+ */
+export function extractOutfit(png) {
     const bytes = bytesOf(png);
     if (!isPng(bytes)) throw new Error('Файл не является PNG-изображением.');
-    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    let description = '';
     let fallback = '';
-    let offset = PNG_SIGNATURE.length;
-    while (offset + 12 <= bytes.length) {
-        const length = view.getUint32(offset);
-        if (offset + 12 + length > bytes.length) break;
-        const type = decoder.decode(bytes.subarray(offset + 4, offset + 8));
-        if (type === 'iTXt' || type === 'tEXt') {
-            const found = readTextChunk(type, bytes.subarray(offset + 8, offset + 8 + length));
-            if (found?.keyword === KEYWORD) return found.text;
-            if (found && FALLBACK_KEYWORDS.includes(found.keyword) && !fallback) fallback = found.text;
-        }
-        if (type === 'IEND') break;
-        offset += 12 + length;
+    let tags = '';
+    for (const chunk of chunks(bytes)) {
+        const found = textOf(chunk);
+        if (!found) continue;
+        if (found.keyword === KEYWORD) description ||= found.text;
+        else if (found.keyword === TAGS_KEYWORD) tags ||= found.text;
+        else if (FALLBACK_KEYWORDS.includes(found.keyword)) fallback ||= found.text;
     }
-    return fallback || null;
+    if (description) return { description, tags };
+    return fallback ? { description: fallback, tags: '' } : null;
+}
+
+/** Read an embedded outfit description, preferring VEFARI's own keyword. */
+export function extractOutfitText(png) {
+    return extractOutfit(png)?.description ?? null;
 }
 
 /** Package files into an uncompressed ZIP; PNG payloads are already compressed. */

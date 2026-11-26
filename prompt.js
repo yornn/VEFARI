@@ -37,12 +37,25 @@ export function outfitBlock(name, items) {
     return parts.map(([label, text], index) => index ? `${label}: ${text}` : `${label} ${lineText(name)}: ${text}`).join('; ');
 }
 
-export function composePrompt(snapshot) {
+function composeLines(snapshot, itemText) {
     if (!snapshot?.enabled) return '';
     return TARGETS
-        .map(target => outfitBlock(target === 'bot' ? snapshot.characterName : snapshot.userName, snapshot[target].items))
+        .map(target => outfitBlock(
+            target === 'bot' ? snapshot.characterName : snapshot.userName,
+            snapshot[target].items.map(item => ({ category: item.category, description: itemText(item) })),
+        ))
         .filter(Boolean)
         .join('\n');
+}
+
+/** The chat line and {{outfits}}: descriptions only, never image tags. */
+export function composePrompt(snapshot) {
+    return composeLines(snapshot, item => item.description);
+}
+
+/** {{outfit_tags}}: the same lines with each item's image tags; an item without tags gives its description. */
+export function composeTags(snapshot) {
+    return composeLines(snapshot, item => (typeof item.tags === 'string' && item.tags.trim()) || item.description);
 }
 
 // One line per participant: line breaks in names and descriptions become spaces.
